@@ -403,7 +403,7 @@ function openDetail(id){
  <div class="bd"><div class="cl" style="color:var(--mut);font-size:12px">${esc(p.cat)}</div><h2>${esc(p.name)}</h2>${au?'':`${p.badge?`<span class="bdg">${esc(p.badge)}</span>`:''}<div class="price">${priceHtml(p)}</div>${stockTag(p)}`}
  ${au?aucPanel(p):''}
  ${p.specs.length?`<div class="card"><h5>مشخصات</h5><table>${p.specs.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div>`:''}
- ${p.desc?`<div class="card"><h5>توضیحات</h5><div class="desc">${esc(p.desc)}</div></div>`:''}<div class="card ship">🚚 ارسال به سراسر ایران · هزینه ارسال به‌صورت <b>پس‌کرایه</b> (پرداخت هنگام تحویل)</div></div>
+ ${p.desc?`<div class="card"><h5>توضیحات</h5><div class="desc">${esc(p.desc)}</div></div>`:''}${/^https:\/\//.test(p.vid||'')?`<a class="btn ghost" target="_blank" rel="noopener" href="${esc(p.vid)}" style="display:block;text-align:center;margin:10px 0">🎬 مشاهده‌ی ویدیوی محصول در اینستاگرام</a>`:''}<div class="card ship">🚚 ارسال به سراسر ایران · هزینه ارسال به‌صورت <b>پس‌کرایه</b> (پرداخت هنگام تحویل)</div></div>
  <div class="bar"><a class="btn wa" id="dc" target="_blank" rel="noopener" href="${waLink(`سلام، درباره «${p.name}» مشاوره رایگان می‌خوام.`)}">${WA} مشاوره رایگان</a>
  ${au?'':priceOf(p)>0?(inStock(p)?`<button class="btn gold" id="do">🛒 افزودن به سبد خرید</button>`:`<button class="btn gold" id="do" disabled style="opacity:.5">❌ ناموجود</button>`):`<a class="btn gold" id="do" target="_blank" rel="noopener" href="${waLink(`سلام، قیمت «${p.name}» رو می‌خوام و می‌خوام سفارش بدم.`)}">📩 استعلام قیمت و سفارش</a>`}</div>`;
  $('#cx').onclick=()=>closeDetail();
@@ -777,6 +777,7 @@ function renderAdmin(){
   ${aucForm(edit)}
   <label>موجودی (تعداد) — خالی = نامحدود، ۰ = ناموجود</label><input class="inp" id="fs" inputmode="numeric" value="${esc(edit.stock??'')}">
   <label>توضیحات</label><textarea class="inp" id="fd">${esc(edit.desc)}</textarea>
+  <label>لینک ویدیوی محصول در اینستاگرام (اختیاری)</label><input class="inp" id="fv" dir="ltr" placeholder="https://www.instagram.com/reel/..." value="${esc(edit.vid||'')}">
   <label>مشخصات (مثلاً وزن، جنس، عیار…)</label><div id="sps">${edit.specs.map((s,i)=>`<div class="sp"><input class="inp" placeholder="عنوان" value="${esc(s[0])}" data-i="${i}" data-k="0"><input class="inp" placeholder="مقدار" value="${esc(s[1])}" data-i="${i}" data-k="1"><button class="btn red" data-ds="${i}">✕</button></div>`).join('')}</div>
   <button class="btn ghost" id="as">＋ افزودن مشخصه</button>
   <label>عکس و ویدیو</label><input type="file" id="ff" accept="image/*,video/*" multiple class="inp">
@@ -834,7 +835,7 @@ function renderAdmin(){
  }
  A.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>{const p=products.find(x=>x.id===b.dataset.e);edit={...p,specs:p.specs.map(s=>[...s]),media:[...p.media]};renderAdmin()});
  if(edit&&tab==='list'){
-  const grab=()=>{edit.name=g('#fn').value;edit.cat=g('#fc').value;edit.price=g('#fp').value;edit.oldPrice=g('#fo').value;edit.badge=g('#fb').value;edit.stock=g('#fs').value;edit.desc=g('#fd').value;edit.auc=g('#au_on').checked?{on:true,start:en(g('#au_start').value).replace(/\D/g,''),step:en(g('#au_step').value).replace(/\D/g,''),end:g('#au_end').value,cur:en(g('#au_cur').value).replace(/\D/g,''),who:g('#au_who').value.trim(),closed:g('#au_closed').checked}:null};
+  const grab=()=>{edit.name=g('#fn').value;edit.cat=g('#fc').value;edit.price=g('#fp').value;edit.oldPrice=g('#fo').value;edit.badge=g('#fb').value;edit.stock=g('#fs').value;edit.desc=g('#fd').value;edit.vid=g('#fv').value.trim();edit.auc=g('#au_on').checked?{on:true,start:en(g('#au_start').value).replace(/\D/g,''),step:en(g('#au_step').value).replace(/\D/g,''),end:g('#au_end').value,cur:en(g('#au_cur').value).replace(/\D/g,''),who:g('#au_who').value.trim(),closed:g('#au_closed').checked}:null};
   A.querySelectorAll('.sp input').forEach(i=>i.oninput=()=>edit.specs[i.dataset.i][i.dataset.k]=i.value);
   A.querySelectorAll('[data-ds]').forEach(b=>b.onclick=()=>{grab();edit.specs.splice(b.dataset.ds,1);renderAdmin()});
   A.querySelectorAll('[data-dm]').forEach(b=>b.onclick=()=>{grab();edit.media.splice(b.dataset.dm,1);renderAdmin()});
@@ -888,8 +889,11 @@ async function importAll(f){if(!f)return;const d=JSON.parse(await f.text());S={.
 
 async function exportCatalog(){toast('در حال آماده‌سازی…');
  const {pin,catalogVer,localEdit,...st}=S;
- const out={ver:Date.now(),settings:st,products:await Promise.all(products.map(async p=>({...p,media:await Promise.all(p.media.map(async m=>({type:m.type,data:await b2d(m.blob)})))})))};
- await saveFile('catalog.json',new Blob([JSON.stringify(out)],{type:'application/json'}))}
+ const out={ver:Date.now(),settings:st,products:await Promise.all(products.map(async p=>({...p,media:await Promise.all(p.media.filter(m=>m.type==='image').map(async m=>({type:m.type,data:await shrink(m.blob)})))})))};
+ const bl=new Blob([JSON.stringify(out)],{type:'application/json'});
+ toast('حجم کاتالوگ: '+(bl.size/1048576).toFixed(1)+' مگابایت'+(bl.size>20971520?' — زیاد است؛ عکس‌ها را کم کنید':'')+' (ویدیوها در کاتالوگ نمی‌آیند)');
+ await saveFile('catalog.json',bl)}
+const shrink=b=>new Promise(r=>{const i=new Image(),u=URL.createObjectURL(b);i.onload=()=>{const k=Math.min(1,900/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext('2d').drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);r(c.toDataURL('image/jpeg',0.7))};i.onerror=()=>{URL.revokeObjectURL(u);b2d(b).then(r)};i.src=u});
 const CAT_URLS=['https://amiralisaburian-sys.github.io/download/catalog.json','catalog.json'];
 async function syncCatalog(){
  try{let r=null;for(const u of CAT_URLS){try{const x=await fetch(u,{cache:'no-store'});if(x.ok){r=x;break}}catch(e){}}
