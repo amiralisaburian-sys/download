@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>مدیریت مزایده‌ها</title>
+<style>
+:root{--bg:#12100b;--card:#1d1a12;--tx:#f3ead2;--mu:#a89f86;--gold:#e0b84a;--bd:#3a3322;--ok:#58c47a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Tahoma,sans-serif;line-height:1.8}
+main{max-width:520px;margin:0 auto;padding:18px 14px 40px}
+h1{color:var(--gold);font-size:20px;text-align:center}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin:12px 0}
+.card h2{color:var(--gold);font-size:16px;margin:0 0 6px}
+input{width:100%;background:#0d0b07;color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:10px;margin:4px 0 10px;font:inherit}
+button,a.b{display:inline-block;font:inherit;background:var(--gold);color:#1a1405;border:0;border-radius:10px;padding:9px 14px;margin:4px 0;text-decoration:none;cursor:pointer;font-weight:bold}
+.alt{background:transparent;color:var(--gold);border:1px solid var(--gold)}
+.win{border:1px solid var(--ok);border-radius:10px;padding:10px;margin:8px 0;background:rgba(88,196,122,.08)}
+.mu{color:var(--mu);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td{padding:5px 4px;border-bottom:1px solid var(--bd)}
+.ltr{direction:ltr;text-align:left}
+.err{color:#ff9a9a;font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<h1>🔨 مدیریت مزایده‌ها</h1>
+<div id="lg" class="card">
+<p class="mu">برای دیدن برنده‌ها و شماره‌ها وارد شوید. (VPN روشن باشد)</p>
+<label>Web API Key (فقط بار اول)</label><input id="k" class="ltr" autocomplete="off">
+<label>ایمیل مدیر</label><input id="e" class="ltr" value="admin@shahrefarangam.app" autocomplete="username">
+<label>رمز عبور</label><input id="p" type="password" autocomplete="current-password">
+<button id="go">ورود</button>
+<div id="er" class="err"></div>
+</div>
+<div id="out"></div>
+</main>
+<script>
+const DB='https://shahrefarangam-ed68f-default-rtdb.firebaseio.com';
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>Number(n).toLocaleString('fa-IR')+' تومان';
+let token='';
+try{$('#k').value=localStorage.getItem('sf-key')||'';$('#e').value=localStorage.getItem('sf-em')||$('#e').value}catch(e){}
+$('#go').onclick=async()=>{
+ const key=$('#k').value.trim(),email=$('#e').value.trim(),password=$('#p').value;
+ $('#er').textContent='';
+ if(!key||!email||!password){$('#er').textContent='همه‌ی فیلدها را پر کنید';return}
+ try{
+  const r=await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})});
+  const d=await r.json();
+  if(!r.ok)throw new Error((d.error&&d.error.message)||'خطا');
+  token=d.idToken;
+  try{localStorage.setItem('sf-key',key);localStorage.setItem('sf-em',email)}catch(e){}
+  $('#lg').style.display='none';await load();
+ }catch(e){$('#er').textContent='ورود انجام نشد: '+e.message+' (اتصال/VPN و اطلاعات را بررسی کنید)'}
+};
+const get=async p=>{const r=await fetch(DB+'/'+p+'.json?auth='+encodeURIComponent(token));if(!r.ok)throw new Error(p+' '+r.status);return await r.json()||{}};
+async function load(){
+ $('#out').innerHTML='<p class="mu">در حال دریافت…</p>';
+ try{
+  const [bids,phones,regs]=await Promise.all([get('bids'),get('phones'),get('registrants')]);
+  const names={};
+  try{const c=await(await fetch('catalog.json',{cache:'no-store'})).json();(c.products||[]).forEach(p=>names[p.id]=p.name)}catch(e){}
+  const ids=[...new Set([...Object.keys(bids),...Object.keys(regs)])];
+  if(!ids.length){$('#out').innerHTML='<p class="mu">هنوز مزایده‌ای ثبت‌نام یا پیشنهادی ندارد.</p>';return}
+  $('#out').innerHTML=ids.map(id=>{
+   const nm=names[id]||id;
+   const rl=Object.values(regs[id]||{});
+   const bl=Object.entries(bids[id]||{}).map(([k,b])=>({...b,m:((phones[id]||{})[k]||{}).m||''})).sort((x,y)=>y.a-x.a);
+   const w=bl[0];
+   const wa=w&&w.m?'https://wa.me/'+w.m.replace(/^0/,'98')+'?text='+encodeURIComponent('تبریک 🎉 '+w.n+' عزیز، شما برنده‌ی مزایده‌ی «'+nm+'» با پیشنهاد '+fmt(w.a)+' شدید. لطفاً برای تحویل کالا هماهنگ کنید.'):'';
+   return `<div class="card"><h2>${esc(nm)}</h2>
+   ${w?`<div class="win">🏆 بالاترین پیشنهاد: <b>${esc(w.n)}</b> — ${fmt(w.a)}<br><span class="ltr">${esc(w.m)}</span><br>${wa?`<a class="b" target="_blank" rel="noopener" href="${wa}">📩 اعلام برنده در واتس‌اپ</a>`:''}</div>`:'<p class="mu">هنوز پیشنهادی ثبت نشده.</p>'}
+   <p class="mu">ثبت‌نام‌شده‌ها: ${rl.length} نفر · پیشنهادها: ${bl.length}</p>
+   ${bl.length?`<table>${bl.slice(0,15).map(b=>`<tr><td>${esc(b.n)}</td><td>${fmt(b.a)}</td><td class="ltr">${esc(b.m)}</td></tr>`).join('')}</table>`:''}
+   ${rl.length?`<details><summary class="mu">لیست ثبت‌نام‌شده‌ها</summary><table>${rl.map(r=>`<tr><td>${esc(r.n)}</td><td class="ltr">${esc(r.m)}</td></tr>`).join('')}</table></details>`:''}
+   </div>`}).join('')+'<button class="alt" onclick="load()">🔄 تازه‌سازی</button>';
+ }catch(e){$('#out').innerHTML='<p class="err">دریافت اطلاعات انجام نشد: '+esc(e.message)+'<br>قوانین Firebase را بررسی کنید.</p>'}
+}
+</script>
+</body>
+</html>
